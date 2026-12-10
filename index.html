@@ -84,6 +84,14 @@
         }
         @keyframes popIn { from {transform: scale(0);} to {transform: scale(1);} }
 
+        /* Botón Flotante Administrador */
+        .admin-trigger {
+            position: fixed; bottom: 25px; left: 20px; background: #eee; color: #444;
+            border: 1px solid #ddd; padding: 10px 14px; border-radius: 50px;
+            cursor: pointer; font-size: 0.8rem; z-index: 999; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .admin-trigger:hover { background: #e2e2e2; }
+
         /* Modal */
         .modal-overlay {
             display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -104,12 +112,21 @@
         .cart-item-info small { color: #888; }
         .remove-link { color: #ff4d4d; font-size: 0.8rem; cursor: pointer; text-decoration: underline; }
 
+        .admin-row {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 0.85rem;
+        }
+        .admin-row input {
+            width: 65px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; text-align: center;
+        }
+
         .form-group { margin-bottom: 15px; }
         .form-control { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-family: inherit; }
         
         .btn-block { width: 100%; padding: 14px; border: none; border-radius: 8px; font-weight: bold; font-size: 1rem; cursor: pointer; margin-top: 10px; }
         .btn-whatsapp { background: var(--success); color: white; }
         .btn-email { background: #333; color: white; }
+        .btn-secondary { background: #666; color: white; }
         
         .close-modal { position: absolute; top: 15px; right: 20px; font-size: 1.5rem; cursor: pointer; color: #999; }
     </style>
@@ -122,26 +139,28 @@
 </header>
 
 <div class="nav-scroller">
-    <button class="cat-btn active" onclick="filterProducts('all')">Todos</button>
-    <button class="cat-btn" onclick="filterProducts('Accesorios')">Accesorios</button>
-    <button class="cat-btn" onclick="filterProducts('Anillos')">Anillos</button>
-    <button class="cat-btn" onclick="filterProducts('Aretes')">Aretes</button>
-    <button class="cat-btn" onclick="filterProducts('Collares')">Collares</button>
-    <button class="cat-btn" onclick="filterProducts('Pulseras')">Pulseras</button>
-    <button class="cat-btn" onclick="filterProducts('Tobilleras')">Tobilleras</button>
-    <button class="cat-btn" onclick="filterProducts('Sets')">Conjuntos</button>
+    <button class="cat-btn active" onclick="filterProducts('all', event)">Todos</button>
+    <button class="cat-btn" onclick="filterProducts('Accesorios', event)">Accesorios</button>
+    <button class="cat-btn" onclick="filterProducts('Anillos', event)">Anillos</button>
+    <button class="cat-btn" onclick="filterProducts('Aretes', event)">Aretes</button>
+    <button class="cat-btn" onclick="filterProducts('Collares', event)">Collares</button>
+    <button class="cat-btn" onclick="filterProducts('Pulseras', event)">Pulseras</button>
+    <button class="cat-btn" onclick="filterProducts('Tobilleras', event)">Tobilleras</button>
+    <button class="cat-btn" onclick="filterProducts('Sets', event)">Conjuntos</button>
 </div>
 
 <div class="container">
-    <div class="product-grid" id="grid">
-        </div>
+    <div class="product-grid" id="grid"></div>
 </div>
+
+<button class="admin-trigger" onclick="openAdmin()">⚙ Inventario</button>
 
 <div class="fab-cart" onclick="toggleCart()">
     <span>🛒</span>
-    <span id="cart-total-badge">₡0</span>
+    <span id="cart-total-badge">0</span>
 </div>
 
+<!-- Modal Carrito -->
 <div class="modal-overlay" id="cart-modal">
     <div class="modal-content">
         <span class="close-modal" onclick="toggleCart()">&times;</span>
@@ -172,15 +191,39 @@
     </div>
 </div>
 
+<!-- Modal Administrador de Inventario -->
+<div class="modal-overlay" id="admin-modal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeAdmin()">&times;</span>
+        <h2 style="margin-top: 0">Control de Existencias</h2>
+        
+        <div id="admin-auth">
+            <p style="font-size: 0.9rem; color: #666;">Ingresa el PIN de administrador para modificar existencias en la nube (Google Drive).</p>
+            <div class="form-group">
+                <input type="password" id="admin-pin" class="form-control" placeholder="PIN de acceso" onkeydown="if(event.key==='Enter') verifyAdminPin()">
+            </div>
+            <button class="btn-block btn-email" onclick="verifyAdminPin()">Ingresar</button>
+        </div>
+
+        <div id="admin-panel" style="display: none;">
+            <div class="form-group">
+                <input type="text" id="admin-search" class="form-control" placeholder="Buscar por código o nombre..." oninput="renderAdminList()">
+            </div>
+            <div id="admin-list" style="max-height: 45vh; overflow-y: auto; margin-bottom: 10px;"></div>
+            <button class="btn-block btn-whatsapp" id="save-inventory-btn" onclick="saveInventory()">Guardar Existencias en la Nube</button>
+        </div>
+    </div>
+</div>
+
 <script>
     /* =====================================================
        CONFIGURACIÓN DE LA TIENDA
        ===================================================== */
     const STORE_WHATSAPP = "50684107482"; // Número sin símbolos
     const STORE_EMAIL = "floryta_81@hotmail.com"; // Tu correo real
+    const SHEETS_API_URL = "https://script.google.com/macros/s/AKfycby0DQF559tbmXDnoxUBLxEMaah0gHDRjTocq8prZ3Yd5_U9A1ryNB4_EQcwn-T9_IT3/exec";
     
     // BASE DE DATOS COMPLETA DE PRODUCTOS
-    // Nota: Se han corregido precios erróneos (ej: 43500 -> 3500)
     const products = [
         // ACCESORIOS
         {id:"AC-05", n:"Pañuelo de satín", p:2000, c:"Accesorios", d:"Color solido (negro)."},
@@ -531,7 +574,7 @@
         {id:"PU-62", n:"Pulsera cuentas", p:2500, c:"Pulseras", d:"Acero Inoxidable 304 con Chapado en Oro 18k"},
         {id:"PU-65", n:"Pulsera Nylon", p:3000, c:"Pulseras", d:"Color negra"},
 
-        // TOBILLERAS (Categoría Pulseras)
+        // TOBILLERAS
         {id:"TO-01", n:"Tobillera Triple Bolitas", p:2000, c:"Tobilleras", d:"Acero 304 PVD chapado oro 18k."},
         {id:"TO-02", n:"Tobillera Monedas", p:2000, c:"Tobilleras", d:"Acero inoxidable."},
         {id:"TO-03", n:"Tobillera Doble Gota-Cubo", p:2000, c:"Tobilleras", d:"Acero 304 PVD chapado oro 18k."},
@@ -559,56 +602,94 @@
     ];
 
     let cart = [];
+    let activeCategory = "all";
+    let currentAdminPin = "";
 
-    // Cargar productos
-    function loadProducts(category = 'all') {
+    // 1. Cargar inventario en tiempo real desde Google Drive (Sheets)
+    async function loadCloudStock() {
+        // Existencia por defecto (1) mientras responde la nube o si aún no se ha sincronizado
+        products.forEach(p => { if (typeof p.s !== "number") p.s = 1; });
+
+        if (!SHEETS_API_URL || SHEETS_API_URL.includes("PEGA_AQUI")) return;
+
+        try {
+            const res = await fetch(`${SHEETS_API_URL}?t=${Date.now()}`);
+            const data = await res.json();
+
+            if (data.ok && data.stock) {
+                products.forEach(p => {
+                    if (typeof data.stock[p.id] === "number") {
+                        p.s = data.stock[p.id];
+                    }
+                });
+            }
+        } catch (err) {
+            console.error("Error cargando inventario desde Google Drive:", err);
+        }
+    }
+
+    // 2. Cargar y mostrar solo productos con existencia > 0
+    function loadProducts(category = activeCategory, evt = null) {
+        activeCategory = category;
         const grid = document.getElementById('grid');
         grid.innerHTML = '';
         
-        const filtered = category === 'all' 
-            ? products 
-            : products.filter(p => p.c === category);
+        const filtered = products.filter(p => p.s > 0 && (category === 'all' || p.c === category));
 
-        filtered.forEach(p => {
-            const card = document.createElement('div');
-            card.className = 'card';
-            
-            // Lógica de Imagen: Intenta cargar img/ID.jpg, si falla muestra placeholder
-            const imgPath = `img/${p.id}.jpg`;
-            
-            card.innerHTML = `
-                <div class="card-img-wrapper">
-                    <img src="${imgPath}" class="card-img" alt="${p.n}" 
-                         onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
-                    <div class="no-img-placeholder" style="display:none">
-                        <span style="font-size:2rem; margin-bottom:10px">💎</span>
-                        <span>${p.id}</span>
-                        <small style="margin-top:5px; font-size:0.7rem">Sin foto</small>
+        if (filtered.length === 0) {
+            grid.innerHTML = '<p style="grid-column: 1/-1; text-align: center; color: #888; padding: 40px 0;">No hay artículos disponibles en esta categoría en este momento.</p>';
+        } else {
+            filtered.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                const imgPath = `img/${p.id}.jpg`;
+                
+                card.innerHTML = `
+                    <div class="card-img-wrapper">
+                        <img src="${imgPath}" class="card-img" alt="${p.n}" 
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'">
+                        <div class="no-img-placeholder" style="display:none">
+                            <span style="font-size:2rem; margin-bottom:10px">💎</span>
+                            <span>${p.id}</span>
+                            <small style="margin-top:5px; font-size:0.7rem">Sin foto</small>
+                        </div>
                     </div>
-                </div>
-                <div class="card-info">
-                    <span class="card-code">${p.id}</span>
-                    <h3 class="card-title">${p.n}</h3>
-                    <p class="card-desc">${p.d}</p>
-                    <div class="card-footer">
-                        <span class="price">₡${p.p.toLocaleString()}</span>
-                        <button class="add-btn" onclick="addToCart('${p.id}')">+</button>
+                    <div class="card-info">
+                        <span class="card-code">${p.id} · Disp: ${p.s}</span>
+                        <h3 class="card-title">${p.n}</h3>
+                        <p class="card-desc">${p.d}</p>
+                        <div class="card-footer">
+                            <span class="price">₡${p.p.toLocaleString()}</span>
+                            <button class="add-btn" onclick="addToCart('${p.id}')">+</button>
+                        </div>
                     </div>
-                </div>
-            `;
-            grid.appendChild(card);
-        });
+                `;
+                grid.appendChild(card);
+            });
+        }
         
         // Manejar estado activo de botones
         document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
-        if(event) event.target.classList.add('active');
-        else document.querySelector('.cat-btn').classList.add('active');
+        if (evt && evt.target) evt.target.classList.add('active');
+        else document.querySelector('.cat-btn')?.classList.add('active');
     }
 
-    function filterProducts(cat) { loadProducts(cat); }
+    function filterProducts(cat, evt) {
+        loadProducts(cat, evt);
+    }
 
+    // 3. Funciones del Carrito con validación de existencias
     function addToCart(id) {
         const product = products.find(p => p.id === id);
+        if (!product || product.s <= 0) {
+            return alert("Este artículo está agotado.");
+        }
+
+        const inCartCount = cart.filter(item => item.id === id).length;
+        if (inCartCount >= product.s) {
+            return alert(`Solo quedan ${product.s} unidad(es) disponible(s) de ${product.n} (${product.id}).`);
+        }
+
         cart.push(product);
         updateCartDisplay();
         
@@ -624,7 +705,7 @@
     }
 
     function updateCartDisplay() {
-        // Actualizar contador
+        // Actualizar contador de artículos
         document.getElementById('cart-total-badge').innerText = cart.length;
         
         // Calcular total
@@ -633,7 +714,7 @@
         
         // Renderizar lista
         const list = document.getElementById('cart-list');
-        if(cart.length === 0) {
+        if (cart.length === 0) {
             list.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">El carrito está vacío.</p>';
         } else {
             list.innerHTML = cart.map((item, index) => `
@@ -657,13 +738,13 @@
     }
 
     function checkout(method) {
-        if(cart.length === 0) return alert("Tu carrito está vacío.");
+        if (cart.length === 0) return alert("Tu carrito está vacío.");
         
         const name = document.getElementById('client-name').value;
         const phone = document.getElementById('client-phone').value;
         const address = document.getElementById('client-address').value;
 
-        if(!name) return alert("Por favor ingresa tu nombre.");
+        if (!name) return alert("Por favor ingresa tu nombre.");
 
         let msg = `Hola KAFLOCA STORE, soy ${name}. Deseo ordenar lo siguiente:\n\n`;
         let total = 0;
@@ -674,18 +755,108 @@
         });
         
         msg += `\n*TOTAL: ₡${total.toLocaleString()}*`;
-        if(phone) msg += `\nTeléfono: ${phone}`;
-        if(address) msg += `\nNotas adicionales: ${address}`;
+        if (phone) msg += `\nTeléfono: ${phone}`;
+        if (address) msg += `\nNotas adicionales: ${address}`;
 
-        if(method === 'whatsapp') {
+        if (method === 'whatsapp') {
             window.open(`https://wa.me/${STORE_WHATSAPP}?text=${encodeURIComponent(msg)}`, '_blank');
         } else {
             window.location.href = `mailto:${STORE_EMAIL}?subject=Nuevo Pedido de ${name}&body=${encodeURIComponent(msg)}`;
         }
     }
 
+    // 4. Panel de Administrador conectado a Google Drive
+    function openAdmin() {
+        document.getElementById('admin-modal').style.display = 'flex';
+    }
+
+    function closeAdmin() {
+        document.getElementById('admin-modal').style.display = 'none';
+    }
+
+    function verifyAdminPin() {
+        const pin = document.getElementById('admin-pin').value.trim();
+        if (!pin) return alert("Ingresa tu PIN.");
+        currentAdminPin = pin;
+        document.getElementById('admin-auth').style.display = 'none';
+        document.getElementById('admin-panel').style.display = 'block';
+        renderAdminList();
+    }
+
+    function renderAdminList() {
+        const term = (document.getElementById('admin-search')?.value || "").toLowerCase().trim();
+        const container = document.getElementById('admin-list');
+        const matches = products.filter(p =>
+            !term || p.id.toLowerCase().includes(term) || p.n.toLowerCase().includes(term)
+        );
+
+        container.innerHTML = matches.map(p => `
+            <div class="admin-row">
+                <div>
+                    <strong>${p.id}</strong> - ${p.n}
+                </div>
+                <input type="number" min="0" data-id="${p.id}" value="${p.s}" onchange="updateLocalTempStock('${p.id}', this.value)">
+            </div>
+        `).join('');
+    }
+
+    function updateLocalTempStock(id, val) {
+        const prod = products.find(p => p.id === id);
+        if (prod) prod.s = Math.max(0, parseInt(val, 10) || 0);
+    }
+
+    async function saveInventory() {
+        if (!SHEETS_API_URL || SHEETS_API_URL.includes("PEGA_AQUI")) {
+            return alert("Primero debes pegar tu URL de Google Apps Script en la variable SHEETS_API_URL dentro del archivo HTML.");
+        }
+
+        const saveBtn = document.getElementById('save-inventory-btn');
+        const originalText = saveBtn.innerText;
+        saveBtn.innerText = "Guardando en Google Drive...";
+        saveBtn.disabled = true;
+
+        try {
+            const res = await fetch(SHEETS_API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                    pin: currentAdminPin,
+                    items: products.map(p => ({ id: p.id, n: p.n, s: p.s }))
+                })
+            });
+
+            const data = await res.json();
+
+            if (!data.ok) {
+                alert("Error: " + (data.error || "No se pudo guardar."));
+                if (data.error === "PIN incorrecto") {
+                    document.getElementById('admin-auth').style.display = 'block';
+                    document.getElementById('admin-panel').style.display = 'none';
+                }
+                return;
+            }
+
+            // Quitar del carrito artículos que hayan quedado sin existencias
+            cart = cart.filter(item => {
+                const prod = products.find(p => p.id === item.id);
+                return prod && prod.s > 0;
+            });
+
+            updateCartDisplay();
+            loadProducts(activeCategory);
+            alert("¡Listo! Inventario guardado en Google Drive y visible para todos los visitantes.");
+            closeAdmin();
+        } catch (err) {
+            alert("Error de conexión al guardar en Google Drive: " + err.message);
+        } finally {
+            saveBtn.innerText = originalText;
+            saveBtn.disabled = false;
+        }
+    }
+
     // Inicializar
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
+        await loadCloudStock();
         loadProducts();
         updateCartDisplay();
     });
